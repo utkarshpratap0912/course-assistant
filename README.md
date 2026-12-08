@@ -6,16 +6,18 @@ An Airtribe chat bot that turns visitors into sales leads, raises support ticket
 
 > **Before you try it, read [Limitations](#limitations).** The bot runs on Gemini's **free tier**: the main model allows about 20 requests a day, and free models are sometimes overloaded, so replies can be slow or ask you to resend. This is a limit of the API key, not of the code.
 
+**Contents:** [Stack](#stack) · [Design](#design-the-llm-understands-the-code-decides) · [Setup](#setup) · [Failure handling](#failure-handling) · [Debuggability & traceability](#debuggability--traceability) · [Data model](#data-model) · [How I used AI coding agents](#how-i-used-ai-coding-agents) · [Limitations](#limitations)
+
 ## Stack
 
 | | |
 |---|---|
 | App | Next.js 16 (App Router), React 19, Tailwind 4: UI and API routes in one app |
 | Database | PostgreSQL (local or Neon), raw SQL via `pg` |
-| LLM | Gemini `gemini-3.5-flash`, falling back to `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`; JSON-schema output |
+| LLM | Gemini `gemini-3.5-flash`, falling back to `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite`; JSON-schema output. Claude or OpenAI keys also work (see [Setup](#setup)) |
 | Validation | Zod for every LLM response and API request |
 | Logging | pino (structured JSON) + a `bot_decisions` table |
-| Tests | Vitest (110 unit tests for the rules) |
+| Tests | Vitest (120 unit tests for the rules) |
 
 ## Design: the LLM understands, the code decides
 
@@ -41,6 +43,70 @@ message ─► load state ─► LLM: understand ─► code: decide ─► one 
 | Edge cases | "Any update?" answered from the DB; "call me" = a lead; "maybe later" ≠ opt-out; "which course suits me?" asks background and goals, then recommends with a reason |
 
 **Program questions** are answered from the `programs` table, never from the model's memory: answer from the summary → if not enough, from the full details → an independent check that the answer is complete and only uses that data. An answer that fails the check is never sent. Content comes from Airtribe's program pages (8 Dec 2026). Airtribe has no Data Analytics page, so that curriculum is modelled on Google's Data Analytics certificate, without fees or dates.
+
+## Setup
+
+**You need:** Node.js 20 or newer, a PostgreSQL database (local, or a free [Neon](https://neon.tech) project), and an LLM API key (Gemini is free at [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey)).
+
+Run every command below from the project's root folder (`course-assistant/`, the one with `package.json`).
+
+**1. Get the code**
+
+```bash
+git clone https://github.com/utkarshpratap0912/course-assistant.git
+cd course-assistant
+```
+
+**2. Install dependencies**
+
+```bash
+npm install --legacy-peer-deps
+```
+
+`--legacy-peer-deps` is needed because of a version-range conflict between vitest 5 and `@types/node`. It is harmless.
+
+**3. Create your environment file**
+
+```bash
+cp .env.example .env.local
+```
+
+Open `.env.local` and fill in:
+
+- `DATABASE_URL`: your Postgres connection string.
+  - Local: create the database first with `createdb airtribe_chatbot`, then use `postgresql://postgres:yourpassword@localhost:5432/airtribe_chatbot`. URL-encode special characters in the password (e.g. `@` → `%40`).
+  - Neon: paste the connection string from the Neon dashboard.
+- One LLM key:
+  - `GEMINI_API_KEY`: the default, used by everything tested so far.
+  - Or `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`: the bot uses whichever key is set. With more than one key, `LLM_PROVIDER=gemini|anthropic|openai` chooses.
+
+`.env.local` is git-ignored, so your keys never get committed.
+
+**4. Create the tables and sample data**
+
+```bash
+npm run db:setup
+```
+
+This creates the tables, loads the program catalog, and seeds sample contacts: learners **Priya**, **Rahul** and **Ananya**, and visitors **Riya**, **Karan**, **Sneha** and **Amit**. It is safe to re-run. `npm run db:reset` wipes everything and starts over.
+
+**5. Start the app**
+
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) for the chat. The **Admin dashboard** link at the top leads to Leads, Tickets and Outbound nudges. Server logs appear in this terminal. After changing `.env.local`, stop the server (Ctrl+C) and start it again.
+
+**6. Run the tests (optional)**
+
+```bash
+npm test
+```
+
+Runs the unit tests for the rules engine. They need no database or API key.
+
+**Deploy (Vercel + Neon):** import the repo in Vercel, set `DATABASE_URL` (Neon pooled) and `GEMINI_API_KEY` as environment variables, and run `npm run db:setup` once against Neon.
 
 ## Failure handling
 
@@ -88,29 +154,6 @@ tickets        8-digit id, contact, conversation, category, summary, details, st
 bot_decisions  one row per bot turn (above)
 ```
 
-## Setup
-
-```bash
-npm install --legacy-peer-deps   # vitest 5 / @types/node peer-range conflict
-cp .env.example .env.local       # set DATABASE_URL and GEMINI_API_KEY
-npm run db:setup                 # tables, program catalog, seed contacts (db:reset to start over)
-npm run dev                      # http://localhost:3000
-npm test
-```
-
-Postgres: local (`createdb airtribe_chatbot`) or a free [Neon](https://neon.tech) project. Gemini key: free at [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey).
-
-**Deploy (Vercel + Neon):** import the repo in Vercel, set `DATABASE_URL` (Neon pooled) and `GEMINI_API_KEY`, and run `npm run db:setup` once against Neon.
-
-## Try it
-
-Seeded: learners **Priya**, **Rahul**, **Ananya**; visitors **Riya**, **Karan**, **Sneha**, **Amit** (some with details on file).
-
-1. **Lead:** *+ New Chat* → "Hi, I want to know about your PM course" → "yes" → a bad email, then a good one → your role. Check **Admin → Leads**.
-2. **Ticket:** open Priya → "it's not working" → "I can't see yesterday's session recording" → "it was the Saturday session" (same ticket) → "any update?" → "also my EMI payment failed" (new ticket).
-3. **Nudge:** **Admin → Outbound Nudges** → nudge Riya → reply "yes" (asks only what's missing). Nudge Karan → "not interested, don't message me" → he can't be nudged again.
-4. **Debug** on any chat shows each decision. The mic button types by voice (browser speech API, Chrome/Edge/Safari).
-
 ## How I used AI coding agents
 
 <!-- Edit this section in your own words. -->
@@ -126,6 +169,7 @@ Seeded: learners **Priya**, **Rahul**, **Ananya**; visitors **Riya**, **Karan**,
 - **Free-tier overload:** free models are sometimes overloaded (HTTP 503). Replies can then take 5–20 seconds, or the bot asks you to send the message again. Just resend.
 - **Speed:** about 3–4 s per message on Flash (1–2 s on Flash-Lite); program questions take longer because the answer is checked before it's sent.
 - **The fix is the key, not the code:** a paid Gemini key/ or a paid OpenAI/Anthropic key removes these limits. Only the key changes, plus the price in `lib/bot/pricing.ts` for cost tracking.
+  - *PS:* the end-to-end flow has been tested only with Gemini so far. The code also supports OpenAI and Anthropic keys (set `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` instead), but due to the lack of an actual OpenAI or Anthropic key, no end-to-end test has been run with them.
 
 **Other:**
 - The admin view has no login (out of scope).
