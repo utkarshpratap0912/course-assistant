@@ -114,7 +114,7 @@ Seeded: learners **Priya**, **Rahul**, **Ananya**; visitors **Riya**, **Karan**,
 ## How I used AI coding agents
 
 <!-- Edit this section in your own words. -->
-- **Planning:** read the assignment brief, came up with a stack list and architectureand validated with Claude Code with it's take on the stack, architecture and data model before any code was written. Decisions included raw SQL over an ORM, Gemini on the free tier, and Zod as the "Pydantic" for structured LLM output.
+- **Planning:** read the assignment brief, came up with a stack list and architecture. Validated with Claude Code with it's take on the stack, architecture and data model before any code was written. Decisions included raw SQL over an ORM, Gemini on the free tier, and Zod as the "Pydantic" for structured LLM output.
 - **Building:** a first agent (Claude Sonnet) was used to assist in building the end-to-end skeleton and an API-level test script. That test run surfaced real issues: a deprecated model name, and Gemini emitting `undefined`/`null` that broke validation.
 - **Reviewing:** a second agent (Claude Opus) was used to review the code against the brief and found some short-comings such as LLM taking decisions which could be deterministically decided by the code. Later, such scenarios were taken care by making the code pieces more deterministic in nature.
 - **Steering the fix:** Along with carrying out manual test runs my self, I aslo asked claude code to carry out tests on it's own to cover edge case scenarios.
