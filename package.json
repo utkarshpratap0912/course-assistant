@@ -1,26 +1,38 @@
 {
-  "name": "airtribe-chatbot",
+  "name": "course-assistant",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "db:setup": "node --env-file=.env.local scripts/db.mjs",
+    "db:reset": "node --env-file=.env.local scripts/db.mjs --reset",
+    "db:empty": "node --env-file=.env.local scripts/db.mjs --reset --empty"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.24.1",
     "next": "16.5.1",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "pino-pretty": "^13.2.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
