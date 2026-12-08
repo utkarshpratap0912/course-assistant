@@ -2,8 +2,6 @@
 
 An Airtribe chat bot that turns visitors into sales leads, raises support tickets for enrolled learners, and re-engages past visitors with outbound nudges. A simple chat UI, an admin view, and a per-message debug panel.
 
-**Live demo:** _add Vercel URL_
-
 > **Before you try it, read [Limitations](#limitations).** The bot runs on Gemini's **free tier**: the main model allows about 20 requests a day, and free models are sometimes overloaded, so replies can be slow or ask you to resend. This is a limit of the API key, not of the code.
 
 **Contents:** [Stack](#stack) · [Design](#design-the-llm-understands-the-code-decides) · [Setup](#setup) · [Failure handling](#failure-handling) · [Debuggability & traceability](#debuggability--traceability) · [Data model](#data-model) · [How I used AI coding agents](#how-i-used-ai-coding-agents) · [Limitations](#limitations)
