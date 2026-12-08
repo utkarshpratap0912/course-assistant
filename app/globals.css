@@ -16,6 +16,15 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Tailwind 4 no longer gives buttons a pointer cursor. Restore it so every clickable
+   item (contacts, New Chat, tabs, Nudge, Send) shows the hand on hover. */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
