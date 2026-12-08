@@ -14,6 +14,11 @@ export const PRICES: Record<string, Price> = {
   'gemini-3.5-flash-lite': { inputPerMillion: 0, outputPerMillion: 0, note: 'free tier' },
   'gemini-3.1-flash-lite': { inputPerMillion: 0, outputPerMillion: 0, note: 'free tier' },
   'gemini-3.5-flash': { inputPerMillion: 0, outputPerMillion: 0, note: 'free tier' },
+  // Anthropic API list prices (used when ANTHROPIC_API_KEY is the provider).
+  'claude-opus-5-5': { inputPerMillion: 4, outputPerMillion: 20, note: 'Anthropic list price' },
+  'claude-sonnet-5-5': { inputPerMillion: 2, outputPerMillion: 10, note: 'Anthropic list price' },
+  'claude-haiku-5-5': { inputPerMillion: 0.1, outputPerMillion: 0.5, note: 'Anthropic list price (prompts up to 100K tokens)' },
+  // OpenAI models: add the model's current price here to see cost; until then it shows as unknown.
 }
 
 export interface CallUsage {

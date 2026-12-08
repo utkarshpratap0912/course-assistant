@@ -1,21 +1,56 @@
-import { GoogleGenerativeAI, type ResponseSchema } from '@google/generative-ai'
+import type { ResponseSchema } from '@google/generative-ai'
 import type { z } from 'zod'
 import type { LlmFailure } from './types'
+import { callAnthropic } from './providers/anthropic'
+import { callGemini } from './providers/gemini'
+import { callOpenAI } from './providers/openai'
+import type { Provider } from './providers/types'
 
-// One structured LLM call: JSON mode + response schema, validated with Zod, with a
-// timeout, retries across several models, and everything needed to debug it afterwards.
+// One structured LLM call: JSON output constrained by a response schema, validated with
+// Zod, with a timeout, retries across several models, and everything needed to debug it.
+//
+// Works with Gemini, Claude or OpenAI: set one API key and it is picked up. With more
+// than one key set, LLM_PROVIDER chooses (gemini | anthropic | openai).
 
-export const MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash'
-// Main model: Flash, the strongest model on the free tier. Tried in order when the
-// previous model is overloaded (503) or out of quota (429): the Lite models are a
-// separate capacity pool with their own quota, so one family's demand spike or limit
-// doesn't stop the bot. (gemini-2.5-* is listed but refused for new API keys.)
-// Comma-separated in GEMINI_FALLBACK_MODEL.
-export const FALLBACK_MODELS = (process.env.GEMINI_FALLBACK_MODEL ?? 'gemini-3.5-flash-lite,gemini-3.1-flash-lite')
+export type ProviderName = 'gemini' | 'anthropic' | 'openai'
+
+interface ProviderConfig {
+  keyVar: string
+  call: Provider
+  // Main model, then backups tried in order when the previous one is busy (429/503/529).
+  defaultModel: string
+  defaultFallbacks: string
+  timeoutMs: number
+}
+
+const PROVIDERS: Record<ProviderName, ProviderConfig> = {
+  // Flash is the strongest free-tier model. The Lite models are a separate capacity pool
+  // with their own quota, so one family's demand spike or limit doesn't stop the bot.
+  gemini: { keyVar: 'GEMINI_API_KEY', call: callGemini, defaultModel: 'gemini-3.5-flash', defaultFallbacks: 'gemini-3.5-flash-lite,gemini-3.1-flash-lite', timeoutMs: 10_000 },
+  anthropic: { keyVar: 'ANTHROPIC_API_KEY', call: callAnthropic, defaultModel: 'claude-opus-5-5', defaultFallbacks: '', timeoutMs: 30_000 },
+  openai: { keyVar: 'OPENAI_API_KEY', call: callOpenAI, defaultModel: 'gpt-5.6', defaultFallbacks: '', timeoutMs: 20_000 },
+}
+
+export function pickProvider(env: Record<string, string | undefined> = process.env): ProviderName {
+  const chosen = env.LLM_PROVIDER?.trim().toLowerCase()
+  if (chosen === 'gemini' || chosen === 'anthropic' || chosen === 'openai') return chosen
+  if (chosen === 'claude') return 'anthropic'
+  // No explicit choice: the first provider whose key is set (Gemini first, as before).
+  const withKey = (Object.keys(PROVIDERS) as ProviderName[]).find((p) => env[PROVIDERS[p].keyVar])
+  return withKey ?? 'gemini'
+}
+
+export const PROVIDER = pickProvider()
+const CONFIG = PROVIDERS[PROVIDER]
+// LLM_MODEL / LLM_FALLBACK_MODELS (comma-separated) override the defaults for any
+// provider; the older GEMINI_MODEL / GEMINI_FALLBACK_MODEL still work for Gemini.
+const legacy = PROVIDER === 'gemini'
+export const MODEL = process.env.LLM_MODEL || (legacy && process.env.GEMINI_MODEL) || CONFIG.defaultModel
+export const FALLBACK_MODELS = (process.env.LLM_FALLBACK_MODELS ?? (legacy ? process.env.GEMINI_FALLBACK_MODEL : undefined) ?? CONFIG.defaultFallbacks)
   .split(',').map((m) => m.trim()).filter((m) => m && m !== MODEL)
 const CHAIN = [MODEL, ...FALLBACK_MODELS]
-// Up to 3 attempts of 10s, each on the next model in CHAIN when the last one was busy.
-const TIMEOUT_MS = 10_000
+// Up to 3 attempts, each on the next model in CHAIN when the last one was busy.
+const TIMEOUT_MS = CONFIG.timeoutMs
 const MAX_ATTEMPTS = 3
 
 export interface LlmCall<T> {
@@ -42,8 +77,8 @@ export interface JsonRequest<S extends z.ZodTypeAny> {
 export function classify(err: unknown): LlmFailure {
   const status = (err as { status?: number })?.status
   const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err)
-  // 429 (quota) and 503 (model overloaded) are both "busy, try again shortly".
-  if (status === 429 || status === 503 || /\b(429|503)\b|quota|rate limit|too many requests|resource_exhausted|high demand|overloaded|unavailable/i.test(msg)) return 'rate_limited'
+  // 429 (quota) and 503/529 (model overloaded) are all "busy, try again shortly".
+  if (status === 429 || status === 503 || status === 529 || /\b(429|503|529)\b|quota|rate limit|too many requests|resource_exhausted|high demand|overloaded|unavailable/i.test(msg)) return 'rate_limited'
   if (/aborted|timed? ?out/i.test(msg)) return 'timeout'
   if (err instanceof SyntaxError || /ZodError|invalid_type|invalid_value/.test(msg)) return 'invalid_output'
   return 'error'
@@ -77,25 +112,12 @@ export async function callJson<S extends z.ZodTypeAny>(req: JsonRequest<S>): Pro
     latencyMs: 0, attempts: 0, promptTokens: null, outputTokens: null,
   }
 
-  if (!process.env.GEMINI_API_KEY) {
+  const apiKey = process.env[CONFIG.keyVar]
+  if (!apiKey) {
     result.failure = 'error'
-    result.error = 'GEMINI_API_KEY is not set'
+    result.error = `${CONFIG.keyVar} is not set (set GEMINI_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY in .env.local)`
     return result
   }
-
-  const client = new GoogleGenerativeAI(process.env.GEMINI_API_KEY)
-  const modelFor = (name: string) => client.getGenerativeModel(
-    {
-      model: name,
-      systemInstruction: req.system,
-      generationConfig: {
-        responseMimeType: 'application/json',
-        responseSchema: req.responseSchema,
-        temperature: req.temperature ?? 0.2,
-      },
-    },
-    { timeout: TIMEOUT_MS },
-  )
 
   const errors: string[] = []
   const chain = usableChain()
@@ -105,10 +127,17 @@ export async function callJson<S extends z.ZodTypeAny>(req: JsonRequest<S>): Pro
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     result.attempts = attempt
     try {
-      const res = await modelFor(result.model).generateContent(req.prompt)
-      result.raw = res.response.text()
-      result.promptTokens = res.response.usageMetadata?.promptTokenCount ?? null
-      result.outputTokens = res.response.usageMetadata?.candidatesTokenCount ?? null
+      const res = await CONFIG.call(apiKey, {
+        model: result.model,
+        system: req.system,
+        prompt: req.prompt,
+        responseSchema: req.responseSchema,
+        temperature: req.temperature ?? 0.2,
+        timeoutMs: TIMEOUT_MS,
+      })
+      result.raw = res.raw
+      result.promptTokens = res.promptTokens
+      result.outputTokens = res.outputTokens
       const cleaned = result.raw.trim().replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')
       result.data = req.schema.parse(JSON.parse(cleaned))
       result.failure = null
