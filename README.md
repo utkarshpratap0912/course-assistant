@@ -1,6 +1,6 @@
 # Course Assistant
 
-An Airtribe chat bot that turns visitors into sales leads, raises support tickets for enrolled learners, and re-engages past visitors with outbound nudges. WhatsApp-style chat UI, an admin view, and a per-message debug panel.
+An Airtribe chat bot that turns visitors into sales leads, raises support tickets for enrolled learners, and re-engages past visitors with outbound nudges. A simple chat UI, an admin view, and a per-message debug panel.
 
 **Live demo:** _add Vercel URL_
 
