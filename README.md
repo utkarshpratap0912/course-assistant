@@ -125,8 +125,8 @@ Seeded: learners **Priya**, **Rahul**, **Ananya**; visitors **Riya**, **Karan**,
 - **Free-tier quota:** Gemini 3.5 Flash allows about **20 requests a day**. A normal message uses 1 request, a program question up to 4. After that the bot switches to the Flash-Lite models until the quota resets.
 - **Free-tier overload:** free models are sometimes overloaded (HTTP 503). Replies can then take 5–20 seconds, or the bot asks you to send the message again. Just resend.
 - **Speed:** about 3–4 s per message on Flash (1–2 s on Flash-Lite); program questions take longer because the answer is checked before it's sent.
-- **The fix is the key, not the code:** a paid Gemini key removes these limits. Only the key changes, plus the price in `lib/bot/pricing.ts` for cost tracking.
+- **The fix is the key, not the code:** a paid Gemini key/ or a paid OpenAI/Anthropic key removes these limits. Only the key changes, plus the price in `lib/bot/pricing.ts` for cost tracking.
 
 **Other:**
 - The admin view has no login (out of scope).
-- Ticket status (resolve/close) can't be changed from the UI yet.
+- Ticket status (resolve/close) can't be changed from the UI. Deliberately kept like this to emphasise more on the chatbot functionalities.
